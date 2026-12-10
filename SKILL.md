@@ -63,7 +63,7 @@ node <carpeta-de-esta-skill>/scripts/revisa.mjs --url https://example.com \
 
 - Lee la config de `~/.revisa/<dominio>.json` (o del `.revisa.json` del repo).
 - Lee el código con `git` sobre la referencia que le digas, sin tocar el checkout. No hace falta instalar nada.
-- Para un PR: `--ref <rama-del-pr> --diff origin/main --alcance pr-12 --url <preview>`. Las claves solo se buscan en las líneas añadidas.
+- Para un PR: `--url <preview> --preview --ref <rama-del-pr> --diff origin/main --alcance pr-12 --history <historial> --comparar-con web --no-guardar`. Las claves solo se buscan en las líneas añadidas, y el informe marca como *nuevo* lo que el PR añade respecto a la última revisión de producción. En modo `--preview` no se mide lo que depende del hosting (https, HSTS), se ignora el `noindex` de las previews y la velocidad solo se señala si es grave: una preview no corre en el mismo entorno que producción.
 - `--campo` añade la velocidad que ven los visitantes reales (datos de Chrome). Necesita una clave gratuita de PageSpeed Insights en `PSI_API_KEY`; sin ella el script lo dice y sigue.
 - Tarda 1-2 minutos con Lighthouse (`--lighthouse off` para saltarlo, `psi` para medir con Google en vez de con el Chrome local).
 - Deja `resultado.json` (todos los datos), `informe.md` (el informe con su semáforo) y el JSON de Lighthouse de cada página.
