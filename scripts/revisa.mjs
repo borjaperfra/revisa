@@ -70,8 +70,8 @@ if (repo) {
 }
 await comprobarRendimiento();
 
-const resultado = construirResultado();
 const anterior = leerAnterior();
+const resultado = construirResultado();
 resultado.cambios = compararCon(anterior, resultado);
 writeFileSync(join(outDir, "resultado.json"), JSON.stringify(resultado, null, 2));
 writeFileSync(join(outDir, "informe.md"), informe(resultado));
@@ -518,6 +518,17 @@ function construirResultado() {
   // previews (noindex is right there; ignorar.preview for each web's own ones).
   const fuera = [...(config.ignorar?.hallazgos || []), ...(args.preview ? ["lh.is-crawlable", ...(config.ignorar?.preview || [])] : [])];
   for (let i = hallazgos.length - 1; i >= 0; i--) if (fuera.some((p) => hallazgos[i].id.startsWith(p))) hallazgos.splice(i, 1);
+  // In a preview, speed varies (another environment, ±10 points between runs): a
+  // "somewhat slow" only counts if the page drops 15 points or more against production.
+  if (args.preview && anterior?.lighthouse) {
+    for (let i = hallazgos.length - 1; i >= 0; i--) {
+      const h = hallazgos[i];
+      if (!h.id.startsWith("lh.lenta:") || h.nivel !== "amarillo") continue;
+      const ruta = h.id.slice("lh.lenta:".length);
+      const antes = anterior.lighthouse[ruta]?.perf, ahora = datos.lighthouse?.[ruta]?.perf;
+      if (antes != null && ahora != null && antes - ahora < 15) hallazgos.splice(i, 1);
+    }
+  }
   const areas = { funciona: "verde", seguridad: "verde", velocidad: "verde", accesibilidad: "verde" };
   const peor = (a, b) => (["verde", "amarillo", "rojo"].indexOf(b) > ["verde", "amarillo", "rojo"].indexOf(a) ? b : a);
   for (const h of hallazgos) {
@@ -570,7 +581,7 @@ function informe(r) {
   const nuevos = r.cambios && !r.cambios.primera ? r.cambios.nuevos.length : null;
   const frase = esPR ? (
     r.veredicto === "verde" ? "Puedes fusionarlo." :
-    r.veredicto === "amarillo" ? (nuevos === 0 ? "Puedes fusionarlo: no añade problemas nuevos." : nuevos ? `Puedes fusionarlo, pero añade ${nuevos === 1 ? "un aviso" : `${nuevos} avisos`} (marcados como nuevos).` : "Puedes fusionarlo; hay avisos para cuando se pueda.") :
+    r.veredicto === "amarillo" ? (nuevos === 0 ? "Puedes fusionarlo: no añade problemas nuevos." : nuevos ? `Puedes fusionarlo, pero añade ${nuevos === 1 ? "un aviso (marcado como nuevo)" : `${nuevos} avisos (marcados como nuevos)`}.` : "Puedes fusionarlo; hay avisos para cuando se pueda.") :
     `No lo fusiones todavía: ${rojos[0].titulo.charAt(0).toLowerCase() + rojos[0].titulo.slice(1)}.`
   ) :
     r.veredicto === "verde" ? "Todo en orden." :
