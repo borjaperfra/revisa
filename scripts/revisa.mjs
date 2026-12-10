@@ -368,7 +368,8 @@ function comprobarCI() {
   const sha = git(["rev-parse", ref]).trim();
   const r = spawnSync("gh", ["run", "list", "-R", m[1], "--commit", sha, "--json", "name,status,conclusion,url", "--limit", "20"], { encoding: "utf8", shell: process.platform === "win32" });
   if (r.status !== 0) { notas.push("No se ha podido consultar el CI (hace falta gh con sesión iniciada)."); return; }
-  const runs = JSON.parse(r.stdout || "[]");
+  // Without the review's own workflow, which can be running right now
+  const runs = JSON.parse(r.stdout || "[]").filter((x) => !/^revisa\b/i.test(x.name));
   datos.ci = runs.map((x) => ({ nombre: x.name, estado: x.conclusion || x.status }));
   if (!runs.length) {
     const flujos = spawnSync("git", ["-C", repo, "ls-tree", "--name-only", `${ref}:.github/workflows`], { encoding: "utf8" }).stdout?.trim();
@@ -579,7 +580,10 @@ function informe(r) {
     const hs = r.hallazgos.filter((h) => (h.area === "calidad" ? "accesibilidad" : h.area) === area);
     if (area === "funciona") {
       if (r.areas.funciona === "sin-codigo") return "sin código: solo se ha revisado la web publicada";
-      const ci = r.ci?.length ? `${r.ci.filter((x) => x.estado === "success").length}/${r.ci.length} comprobaciones automáticas en verde` : "sin comprobaciones automáticas para este commit";
+      const ok = (r.ci || []).filter((x) => x.estado === "success").length;
+      const enCurso = (r.ci || []).filter((x) => ["in_progress", "queued", "pending", "waiting", "requested"].includes(x.estado)).length;
+      const ci = !r.ci?.length ? "sin comprobaciones automáticas para este commit"
+        : [`${ok} de ${r.ci.length} comprobaciones automáticas en verde`, enCurso && `${enCurso} en curso`].filter(Boolean).join(", ");
       return hs.length ? hs.map((h) => h.titulo).join("; ") : ci;
     }
     if (area === "seguridad") {
