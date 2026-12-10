@@ -513,6 +513,10 @@ async function psi(url) { return (await psiBruto(url))?.lighthouseResult || null
 // Result, comparison and report
 // ═════════════════════════════════════════════════════════════
 function construirResultado() {
+  // Known notices that do not apply: always (config ignorar.hallazgos) or only in
+  // previews (noindex is right there; ignorar.preview for each web's own ones).
+  const fuera = [...(config.ignorar?.hallazgos || []), ...(args.preview ? ["lh.is-crawlable", ...(config.ignorar?.preview || [])] : [])];
+  for (let i = hallazgos.length - 1; i >= 0; i--) if (fuera.some((p) => hallazgos[i].id.startsWith(p))) hallazgos.splice(i, 1);
   const areas = { funciona: "verde", seguridad: "verde", velocidad: "verde", accesibilidad: "verde" };
   const peor = (a, b) => (["verde", "amarillo", "rojo"].indexOf(b) > ["verde", "amarillo", "rojo"].indexOf(a) ? b : a);
   for (const h of hallazgos) {

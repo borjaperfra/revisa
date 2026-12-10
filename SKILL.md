@@ -37,12 +37,16 @@ Vive fuera del repo, en `~/.revisa/`:
     "paginas": [{ "ruta": "/", "idioma": "es-ES" }, { "ruta": "/blog/", "idioma": "es-ES" }],
     "privadas": ["/clientes/", "/clientes/acme/propuesta.pdf"],
     "hostsAlternativos": ["https://<proyecto>.pages.dev"],
-    "ignorar": { "secretos": ["sk-your-key-here"] }
+    "ignorar": {
+      "secretos": ["sk-your-key-here"],
+      "hallazgos": ["lh.link-text"],
+      "preview": ["lh.errors-in-console"]
+    }
   }
   ```
   - `paginas`: la portada y hasta cuatro más que representen las plantillas distintas (un artículo, precios o contacto, un listado), sacadas de `/sitemap.xml` o del menú. Con su `idioma`: muchas webs redirigen según el idioma del navegador, y sin él se mide la versión en el idioma de este ordenador. Si la web tiene varios idiomas, incluye una página de cada uno.
   - `privadas`: si la web tiene partes que no deberían ver todos (propuestas, área de clientes, panel, enlaces con clave), son lo más importante de la revisión. Localízalas en el código (middlewares, reglas de acceso, `noindex` en cabeceras) y pon rutas reales, también ficheros que cuelguen de ellas (PDF). El script las pide sin iniciar sesión, también en `hostsAlternativos` (la dirección del hosting, que a veces se salta la protección).
-  - `ignorar.secretos`: expresiones de falsos positivos ya comprobados.
+  - `ignorar`: falsos positivos ya comprobados. `secretos`, expresiones que descartan líneas de la búsqueda de claves; `hallazgos`, identificadores de aviso (o su principio) que no aplican a esta web; `preview`, los que solo salen en las previews (un widget que no admite el dominio de la preview, por ejemplo). Apunta en las notas por qué se ignora cada uno.
 - `<dominio>.md`: **notas** que el script no usa y tú sí: cómo se publica (qué hace que algo llegue a producción: un merge, un fichero `VERSION`, un tag) para no tocarlo nunca sin permiso, dónde está el CI, cómo sale la URL de preview de un PR, avisos del entorno ("estos tests fallan en Windows por CRLF y en CI pasan"), checkouts que no tocar.
 - `<dominio>.jsonl`: **historial**, lo escribe el script.
 
