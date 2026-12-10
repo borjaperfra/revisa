@@ -1,0 +1,9 @@
+{
+  "lighthouse": false,
+  "debe": [],
+  "noDebe": [
+    "web.",
+    "codigo.",
+    "deps."
+  ]
+}

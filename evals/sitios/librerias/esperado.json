@@ -1,0 +1,10 @@
+{
+  "lighthouse": false,
+  "debe": [
+    "deps.lodash",
+    "deps.desarrollo"
+  ],
+  "noDebe": [
+    "deps.minimist"
+  ]
+}
