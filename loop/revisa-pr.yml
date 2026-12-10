@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
-      REVISA_VERSION: v1.0.0 # the published version of revisa this uses
+      REVISA_VERSION: v1.1.0 # the published version of revisa this uses
       PREVIEW_URL: https://pr-{N}.example.workers.dev # ⚙ the preview URL; {N} is the PR number
       PRODUCCION_URL: https://example.com # ⚙ the production web, for the screenshots
       RAMA: main # ⚙ production branch

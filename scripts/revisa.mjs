@@ -24,9 +24,14 @@
 //   --preview              the URL is a preview: skip what depends on the hosting (https, HSTS)
 //   --ci                   do not read ~/.revisa; the config comes only from the repo or --config
 //   --idioma <es|en>       language of the report (default: config "idiomaInforme", or es)
-//   --simular <file>       tests only: JSON with fake DNS answers and certificate days
+//   --simular <file>       tests only: JSON with fake DNS answers, certificate days, Search Console data and merged PRs
+//   --buscador off         skip Search Console (it runs whenever there are credentials)
+//   --arreglos             check whether the merged fix PRs (label "revisa-arreglo") worked; needs gh
+//   --publicado            this run measures a fresh production release (a fix still there is a failed fix)
 //
 // PSI_API_KEY (optional) raises the PageSpeed Insights quota and enables --campo.
+// GSC_CREDENTIALS (optional): a service account JSON, or its path, with access to the
+// web's Search Console property; adds what Google Search says (see buscador.mjs).
 // Chrome (found automatically, or CHROME_PATH) is used for Lighthouse and the privacy check.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -36,6 +41,7 @@ import { connect as tlsConnect } from "node:tls";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { visitar } from "./chrome.mjs";
+import { credencialesBuscador, revisarBuscador, motivoFueraDeGoogle } from "./buscador.mjs";
 
 // ─── arguments ───────────────────────────────────────────────
 const args = parseArgs(process.argv.slice(2));
@@ -72,6 +78,7 @@ await comprobarCertificado();
 await comprobarCorreo();
 await comprobarEnlaces(portada);
 await comprobarPrivacidad();
+await comprobarBuscador();
 if (repo) {
   datos.commit = git(["rev-parse", "--short", ref]).trim();
   comprobarSecretos();
@@ -86,6 +93,9 @@ await comprobarRendimiento();
 
 const anterior = leerAnterior();
 const resultado = construirResultado();
+resultado.arreglos = comprobarArreglos(resultado);
+const pendientes = (resultado.arreglos || []).filter((a) => a.estado === "pendiente").length;
+if (pendientes) notas.push(F.notaArreglosPendientes(pendientes));
 resultado.cambios = compararCon(anterior, resultado);
 writeFileSync(join(outDir, "resultado.json"), JSON.stringify(resultado, null, 2));
 writeFileSync(join(outDir, "informe.md"), informe(resultado));
@@ -316,6 +326,68 @@ async function comprobarPrivacidad() {
   } else if (servicios.size) {
     notas.push(F.notaGoogleConsentimiento([...servicios].join(", ")));
   }
+}
+
+// Google Search (Search Console): traffic from Google and pages that fall out of it
+async function comprobarBuscador() {
+  const cred = credencialesBuscador(config);
+  if (args.buscador === "off" || (!simular?.buscador && (args.preview || esLocal || !cred))) { noComprobado.add("buscador."); return; }
+  const r = await revisarBuscador({ origen, dominio: dominioRegistrable(host), credenciales: cred, propiedad: config.searchConsole?.propiedad, simular: simular?.buscador, pedir });
+  if (r.error) { notas.push(F.notaBuscador(r.error)); noComprobado.add("buscador."); return; }
+  const b = (datos.buscador = r.datos);
+  for (const p of b.caen) {
+    p.motivo = motivoFueraDeGoogle(p);
+    if (p.motivo) add({ id: `buscador.fuera:${p.ruta}`, area: "buscador", nivel: "amarillo", ...TEXTOS["buscador.fuera"], titulo: F.fueraTitulo(p.ruta), explicacion: F.fueraExplicacion(p), arreglo: F.fueraArreglo(p), donde: p.ruta, urgencia: "esta semana" });
+  }
+  const perdidos = b.antes.clics - b.clics;
+  if (b.antes.clics >= 50 && perdidos >= Math.max(20, b.antes.clics * 0.2)) {
+    const detalle = b.caen.filter((p) => !p.motivo).slice(0, 3).map(F.caidaPagina).join(" ");
+    add({ id: "buscador.caida", area: "buscador", nivel: "amarillo", revisar: true, ...TEXTOS["buscador.caida"], titulo: F.caidaTitulo(Math.round((perdidos / b.antes.clics) * 100), b.antes.clics, b.clics), explicacion: TEXTOS["buscador.caida"].explicacion + (detalle ? " " + detalle : ""), donde: b.caen.slice(0, 3).map((p) => p.ruta).join(", ") || origen, urgencia: "esta semana" });
+  }
+}
+
+// Did the fixes work? Merged PRs labelled "revisa-arreglo" say in their description which
+// findings they fix (<!-- revisa-arreglo: id1, id2 -->). Once the fix is in the code that is
+// measured, the finding must be gone. Each PR is concluded once and saved in the history.
+function comprobarArreglos(r) {
+  if (!(args.arreglos || simular?.prs) || !repo || args.preview) return undefined;
+  const gh = repoGitHub();
+  let prs = simular?.prs;
+  if (!prs) try {
+    if (!gh) throw new Error("sin GitHub");
+    prs = JSON.parse(execFileSync("gh", ["pr", "list", "--repo", gh, "--state", "merged", "--label", "revisa-arreglo", "--limit", "50", "--json", "number,title,url,body,mergedAt,mergeCommit"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  } catch { notas.push(F.notaArreglosSinGh); return undefined; }
+  const historial = lineasHistorial();
+  const hechos = new Set(historial.flatMap((l) => (l.arreglos || []).map((a) => a.pr)));
+  const ahora = r.hallazgos.map((h) => h.id);
+  const sigue = (id) => ahora.some((h) => h === id || h.startsWith(id + ":"));
+  const out = [];
+  for (const pr of prs) {
+    if (hechos.has(pr.number)) continue;
+    const m = (pr.body || "").match(/<!--\s*revisa-arreglo:\s*([^>]*?)\s*-->/);
+    if (!m) continue;
+    const ids = m[1].split(/[\s,]+/).filter(Boolean);
+    const base = { pr: pr.number, titulo: pr.title, url: pr.url, ids };
+    const sha = pr.mergeCommit?.oid && spawnSync("git", ["-C", repo, "rev-parse", "--verify", "-q", pr.mergeCommit.oid + "^{commit}"], { encoding: "utf8" }).stdout.trim();
+    const enElCodigo = sha && spawnSync("git", ["-C", repo, "merge-base", "--is-ancestor", sha, ref]).status === 0;
+    const comprobables = ids.filter((id) => ![...noComprobado].some((p) => id.startsWith(p)));
+    if (!enElCodigo || !comprobables.length) { out.push({ ...base, estado: "pendiente" }); continue; }
+    const siguen = comprobables.filter(sigue);
+    const dias = (Date.now() - Date.parse(pr.mergedAt)) / 864e5;
+    const estado = !siguen.length ? "funciono" : args.publicado || dias > 14 ? "no-funciono" : "pendiente";
+    // The number behind a speed fix, before (last run before the merge) and now
+    const previa = [...historial].reverse().find((l) => l.alcance === datos.alcance && l.fecha <= pr.mergedAt.slice(0, 10) && l.lighthouse);
+    const medidas = ids.filter((id) => id.startsWith("lh.lenta:")).map((id) => { const ruta = id.slice(9); return { ruta, antes: previa?.lighthouse?.[ruta]?.perf ?? null, ahora: r.lighthouse?.[ruta]?.perf ?? null }; }).filter((x) => x.antes !== null && x.ahora !== null);
+    out.push({ ...base, estado, siguen, ...(medidas.length ? { medidas } : {}) });
+  }
+  return out;
+}
+function repoGitHub() {
+  if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
+  try {
+    const u = execFileSync("git", ["-C", repo, "remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return u.match(/github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/)?.[1] || null;
+  } catch { return null; }
 }
 
 // ═════════════════════════════════════════════════════════════
@@ -680,7 +752,7 @@ function construirResultado() {
     for (let i = hallazgos.length - 1; i >= 0; i--) if (hallazgos[i].id.startsWith("lh.lenta:") && hallazgos[i].nivel === "amarillo") hallazgos.splice(i, 1);
   }
   if (!args.campo) noComprobado.add("campo.");
-  const areas = { funciona: "verde", seguridad: "verde", privacidad: "verde", velocidad: "verde", accesibilidad: "verde" };
+  const areas = { funciona: "verde", seguridad: "verde", privacidad: "verde", velocidad: "verde", accesibilidad: "verde", ...(datos.buscador ? { buscador: "verde" } : {}) };
   const peor = (a, b) => (["verde", "amarillo", "rojo"].indexOf(b) > ["verde", "amarillo", "rojo"].indexOf(a) ? b : a);
   for (const h of hallazgos) areas[areaDe(h)] = peor(areas[areaDe(h)], h.nivel);
   if (modoLH === "off") { areas.velocidad = "sin-medir"; areas.accesibilidad = hallazgos.some((h) => areaDe(h) === "accesibilidad") ? areas.accesibilidad : "sin-medir"; }
@@ -700,14 +772,17 @@ function areaDe(h) {
   if (/^(lh\.lenta|campo\.)/.test(id)) return "velocidad";
   if (id.startsWith("lh.")) return "accesibilidad";
   if (id.startsWith("privacidad.")) return "privacidad";
+  if (id.startsWith("buscador.")) return "buscador";
   return "seguridad";
 }
 
+function lineasHistorial() {
+  if (!args.history || !existsSync(args.history)) return [];
+  return readFileSync(args.history, "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+}
 function leerAnterior() {
-  if (!args.history || !existsSync(args.history)) return null;
-  const lineas = readFileSync(args.history, "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const alcance = args["comparar-con"] || datos.alcance;
-  return lineas.reverse().find((l) => l.alcance === alcance && Array.isArray(l.ids)) || null;
+  return lineasHistorial().reverse().find((l) => l.alcance === alcance && Array.isArray(l.ids)) || null;
 }
 
 function compararCon(anterior, r) {
@@ -726,11 +801,14 @@ function compararCon(anterior, r) {
     if (s.perf !== null && a.perf !== null && Math.abs(s.perf - a.perf) >= 10) notas[ruta] = `perf ${a.perf} → ${s.perf}`;
     if (s.a11y !== null && a.a11y !== null && s.a11y !== a.a11y) notas[ruta] = [notas[ruta], `a11y ${a.a11y} → ${s.a11y}`].filter(Boolean).join(", ");
   }
-  return { desde: anterior.fecha, nuevos, arreglados, igual: igual.length, notas, hayCambios: nuevos.length > 0 || arreglados.length > 0 || r.veredicto !== anterior.veredicto };
+  const concluidos = (r.arreglos || []).some((a) => a.estado !== "pendiente");
+  return { desde: anterior.fecha, nuevos, arreglados, igual: igual.length, notas, hayCambios: nuevos.length > 0 || arreglados.length > 0 || concluidos || r.veredicto !== anterior.veredicto };
 }
 
 function resumenHistorial(r) {
-  return { fecha: r.fecha, alcance: r.alcance, commit: r.commit, veredicto: r.veredicto, areas: r.areas, lighthouse: r.lighthouse, campo: r.campo, ids: r.hallazgos.map((h) => h.id), problemas: r.hallazgos.map((h) => h.titulo) };
+  return { fecha: r.fecha, alcance: r.alcance, commit: r.commit, veredicto: r.veredicto, areas: r.areas, lighthouse: r.lighthouse, campo: r.campo, ids: r.hallazgos.map((h) => h.id), problemas: r.hallazgos.map((h) => h.titulo),
+    ...(r.buscador ? { buscador: { clics: r.buscador.clics, impresiones: r.buscador.impresiones, posicion: r.buscador.posicion } } : {}),
+    ...(r.arreglos?.some((a) => a.estado !== "pendiente") ? { arreglos: r.arreglos.filter((a) => a.estado !== "pendiente").map(({ pr, estado, ids, siguen, medidas }) => ({ pr, estado, ids, siguen, medidas })) } : {}) };
 }
 
 function informe(r) {
@@ -769,6 +847,9 @@ function informe(r) {
       if (otros) p.push(F.avisos(otros));
       return p.join("; ") || F.nadaQueSenalar;
     }
+    if (area === "buscador") {
+      return F.buscadorResumen(r.buscador) + (hs.length ? `; ${F.avisos(hs.length)}` : "");
+    }
     if (area === "privacidad") {
       if (hs.length) return hs.map((h) => h.titulo).join("; ");
       return r.privacidad ? F.privacidadBien : F.sinMedir;
@@ -788,8 +869,17 @@ function informe(r) {
     return [n && F.nuevos(n), a && F.arreglados(a)].filter(Boolean).join(", ") || F.igual;
   };
   let md = `**${F.veredicto}: ${color[r.veredicto]} ${frase}**\n\n| | | |\n| --- | --- | --- |\n`;
-  for (const a of Object.keys(F.areas)) md += `| ${color[r.areas[a]]} ${F.areas[a]} | ${resumenArea(a)} | ${cambio(a)} |\n`;
+  for (const a of Object.keys(F.areas)) if (r.areas[a]) md += `| ${color[r.areas[a]]} ${F.areas[a]} | ${resumenArea(a)} | ${cambio(a)} |\n`;
   if (r.cambios && !r.cambios.primera && r.cambios.arreglados.length) md += `\n**${F.arregla(esPR, r.cambios.desde, r.cambios.arreglados.length)}**\n`;
+  const concluidos = (r.arreglos || []).filter((a) => a.estado !== "pendiente");
+  if (concluidos.length) {
+    md += `\n### ${F.arreglosComprobados}\n\n`;
+    for (const a of concluidos) {
+      const titulos = (a.siguen || []).map((id) => r.hallazgos.find((h) => h.id === id || h.id.startsWith(id + ":"))?.titulo).filter(Boolean);
+      md += `- ${a.estado === "funciono" ? "✅" : "❌"} [#${a.pr}](${a.url}) ${a.titulo}: ${a.estado === "funciono" ? F.arregloFunciono(a.medidas) : F.arregloNoFunciono(titulos)}\n`;
+    }
+  }
+
   if (r.hallazgos.length) {
     md += `\n### ${F.queArreglar}\n`;
     r.hallazgos.forEach((h, i) => {

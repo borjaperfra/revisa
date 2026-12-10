@@ -4,15 +4,16 @@
 
 A Claude Code skill that reviews a website, and its code if there is any, and tells you in plain words whether you can trust it. It is made for people who don't code.
 
-It checks five things and gives each a traffic light:
+It checks five things (six with Search Console) and gives each a traffic light:
 
 - **Works:** that it builds and its automatic checks pass, that the https certificate is not about to expire, and that there are no broken links.
 - **Security:** keys written in the code, libraries with published flaws, browser protections, private files anyone can download, private areas visible without signing in, and whether someone can send email pretending to be your domain.
 - **Privacy:** whether the site tracks visitors before they accept cookies.
 - **Speed:** Lighthouse on mobile and, optionally, the speed your real visitors get.
 - **Accessibility:** what fails for people using a keyboard or a screen reader.
+- **Google** (optional): whether fewer visits come from Google Search, and why: pages Google stopped showing, or searches where they dropped positions.
 
-For each problem it says what it means, how urgent it is and how to fix it. If you ask, it opens a PR with the fix.
+For each problem it says what it means, how urgent it is and how to fix it. If you ask, it opens a PR with the fix, and later checks whether the fix worked.
 
 ```
 Verdict: 🟡 It is fine; there are 2 things to fix when convenient.
@@ -65,9 +66,15 @@ The options are at the top of each script. (The code and option names are in Spa
 
 They download a published version of revisa, so there is nothing to copy into your repo. They use no AI and no API keys. Set `IDIOMA: en` for English comments. How to install them: [`loop/README.md`](loop/README.md).
 
+To close the loop, `scripts/arreglos.mjs` has Claude Code open PRs with the safe fixes for what that issue lists, once a week and from your own computer. It never merges them. Once one is published, the next production review says whether it worked, and the next round of fixes takes that into account.
+
 ## Real-visitor speed
 
 Create a [free PageSpeed Insights API key](https://developers.google.com/speed/docs/insights/v5/get-started) and store it in the `PSI_API_KEY` environment variable, or in a repo secret with that name if you use the loop. With it, `--campo` adds Chrome's data on real visits from the last 28 days.
+
+## To see what happens in Google
+
+Create a service account in Google Cloud, download its JSON key and add its email as a user of your Search Console property. Then put the JSON's path in the site's config (`"searchConsole": { "credenciales": "<path>" }`) or in the `GSC_CREDENTIALS` variable (the JSON's content in a repo secret, if you use the loop). The report then adds a "Google" row with the visits from Google Search in the last four weeks against the four before and, for the pages losing the most, the reason.
 
 ## What it does and doesn't do
 
@@ -84,7 +91,7 @@ node evals/ejecutar.mjs --sin-navegador  # without the ones that need Chrome
 node evals/criterio.mjs                  # Claude's judgement (needs the claude CLI)
 ```
 
-`ejecutar.mjs` serves seven sites with problems planted on purpose and checks that the script finds everything it should and nothing more. Some are full of traps that must not fire: example keys, `.env.example`, keys that are public by design. If you add a check, add its test site too.
+`ejecutar.mjs` serves eight sites with problems planted on purpose and checks that the script finds everything it should and nothing more. Some are full of traps that must not fire: example keys, `.env.example`, keys that are public by design. If you add a check, add its test site too.
 
 `criterio.mjs` tests Claude's part: given script reports and some context, it asks for the final report and grades it against the skill's rules (no red for what is not urgent, brand colours left to you, no padding when everything is green, answering in your language…). Run it if you change `SKILL.md`.
 

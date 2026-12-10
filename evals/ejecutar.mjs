@@ -8,8 +8,8 @@
 //
 // Each web: sitio/ (what gets served), servidor.json (headers, forced statuses,
 // cookies, spa), repo/ (the code: it is committed into a temp git repo),
-// config.json (the .revisa.json), simular.json (optional: fake DNS answers and
-// certificate days, for what a local server cannot offer) and esperado.json
+// config.json (the .revisa.json), simular.json (optional: fake DNS answers,
+// certificate days, Search Console data and merged fix PRs, for what a local server cannot offer) and esperado.json
 // ("lighthouse" / "navegador": true if it needs Chrome).
 // Names starting with "dot-" become "." and __SK_LIVE__ becomes sk_live_
 // (so this repo does not hold a .git folder or something that looks like a real key).
@@ -60,11 +60,14 @@ for (const nombre of readdirSync(sitios)) {
 
   const faltan = esperado.debe.filter((p) => !ids.some((id) => id.startsWith(p)));
   const sobran = ids.filter((id) => esperado.noDebe.some((p) => id.startsWith(p)));
-  if (faltan.length || sobran.length) {
+  // Fix PRs (simulated): the verdict expected for each one
+  const arreglos = Object.entries(esperado.arreglos || {}).map(([pr, e]) => [pr, e, (res.arreglos || []).find((a) => String(a.pr) === pr)?.estado]).filter(([, e, real]) => e !== real);
+  if (faltan.length || sobran.length || arreglos.length) {
     fallos++;
     console.log(`✗ ${nombre}  (hallazgos: ${ids.join(", ") || "ninguno"}; resultado en ${out})`);
     for (const f of faltan) console.log(`    no ha encontrado: ${f}`);
     for (const s of sobran) console.log(`    falsa alarma:     ${s}`);
+    for (const [pr, e, real] of arreglos) console.log(`    arreglo #${pr}: esperaba ${e}, ha dado ${real ?? "nada"}`);
   } else {
     console.log(`✓ ${nombre} (${esperado.debe.length} esperados, ${ids.length} hallazgos, veredicto ${res.veredicto})`);
   }

@@ -4,15 +4,16 @@
 
 Una skill para Claude Code que revisa una web, y su código si lo hay, y te dice en lenguaje llano si te puedes fiar de ella. Está pensada para quien no programa.
 
-Revisa cinco cosas y les pone un semáforo:
+Revisa cinco cosas (seis con Search Console) y les pone un semáforo:
 
 - **Funciona:** que compile y pasen sus comprobaciones automáticas, que el certificado https no esté a punto de caducar y que no haya enlaces rotos.
 - **Seguridad:** claves escritas en el código, librerías con fallos publicados, protecciones del navegador, ficheros privados que se pueden descargar, zonas privadas que se ven sin iniciar sesión y si alguien puede mandar correos haciéndose pasar por tu dominio.
 - **Privacidad:** si la web rastrea a quien entra antes de que acepte las cookies.
 - **Velocidad:** Lighthouse en móvil y, si quieres, la velocidad que ven tus visitantes reales.
 - **Accesibilidad:** lo que falla para quien navega con teclado o con lector de pantalla.
+- **Google** (opcional): si llegan menos visitas desde el buscador y por qué: páginas que Google ha dejado de mostrar o búsquedas en las que han bajado de puesto.
 
-Para cada problema dice qué significa, qué urgencia tiene y cómo se arregla. Si se lo pides, abre un PR con el arreglo.
+Para cada problema dice qué significa, qué urgencia tiene y cómo se arregla. Si se lo pides, abre un PR con el arreglo, y luego comprueba si el arreglo ha funcionado.
 
 ```
 Veredicto: 🟡 Está bien; hay 2 cosas para cuando se pueda.
@@ -66,9 +67,15 @@ Las opciones están al principio de cada script.
 
 Descargan una versión publicada de revisa, así que no hay que copiar nada en tu repo. No usan IA ni claves. Cómo instalarlos: [`loop/README.md`](loop/README.md).
 
+Y para cerrar el círculo, `scripts/arreglos.mjs` pone a Claude Code a abrir PRs con los arreglos seguros de lo que haya en ese issue, una vez por semana y desde tu ordenador. Nunca los fusiona. Cuando uno se publica, la siguiente revisión de producción dice si ha funcionado, y la siguiente tanda de arreglos lo tiene en cuenta.
+
 ## Para ver la velocidad de tus visitantes reales
 
 Crea una [clave gratuita de la API de PageSpeed Insights](https://developers.google.com/speed/docs/insights/v5/get-started) y guárdala en la variable `PSI_API_KEY`, o en un secreto del repo con ese nombre si usas el loop. Con ella, `--campo` añade los datos de Chrome sobre visitas reales de los últimos 28 días.
+
+## Para ver lo que pasa en Google
+
+Crea una cuenta de servicio en Google Cloud, descarga su clave JSON y añade su correo como usuario de tu propiedad en Search Console. Luego pon la ruta del JSON en la config de la web (`"searchConsole": { "credenciales": "<ruta>" }`) o en la variable `GSC_CREDENTIALS` (el contenido del JSON en un secreto del repo, si usas el loop). Con eso el informe añade una fila «Google» con las visitas desde el buscador de las últimas cuatro semanas frente a las cuatro anteriores y, para las páginas que más pierden, el motivo.
 
 ## Qué hace y qué no hace
 
@@ -85,7 +92,7 @@ node evals/ejecutar.mjs --sin-navegador  # sin las que necesitan Chrome
 node evals/criterio.mjs                  # el criterio de Claude (necesita la CLI de claude)
 ```
 
-`ejecutar.mjs` levanta siete webs con problemas puestos a propósito y comprueba que el script encuentra todo lo que debe y nada más. Algunas están llenas de trampas que no deben saltar: claves de ejemplo, `.env.example`, claves públicas por diseño. Si añades una comprobación, añade también su web de prueba.
+`ejecutar.mjs` levanta ocho webs con problemas puestos a propósito y comprueba que el script encuentra todo lo que debe y nada más. Algunas están llenas de trampas que no deben saltar: claves de ejemplo, `.env.example`, claves públicas por diseño. Si añades una comprobación, añade también su web de prueba.
 
 `criterio.mjs` comprueba la parte de Claude: con informes del script y un poco de contexto, pide el informe final y lo corrige contra los criterios de la skill (no poner en rojo lo que no corre prisa, dejarte a ti los colores de marca, no rellenar cuando todo está en verde, responder en tu idioma…). Si cambias `SKILL.md`, ejecútalo.
 

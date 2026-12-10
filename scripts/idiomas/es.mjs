@@ -61,6 +61,16 @@ export const TEXTOS = {
     explicacion: "Nada más abrir la portada, sin tocar el aviso de cookies, la web ya carga servicios de seguimiento o pone sus cookies. La ley (RGPD y LSSI en España) pide esperar a que la persona acepte, y es de lo que más multas trae a webs pequeñas.",
     arreglo: "Cargar esos servicios solo después de aceptar (la herramienta de cookies suele tener la opción de bloquearlos hasta entonces) o usar el modo de consentimiento de Google.",
   },
+  "buscador.fuera": {
+    titulo: "Una página pierde las visitas de Google",
+    explicacion: "",
+    arreglo: "",
+  },
+  "buscador.caida": {
+    titulo: "Llegan menos visitas desde Google",
+    explicacion: "Llegan menos visitas desde el buscador de Google que en las cuatro semanas anteriores.",
+    arreglo: "Mirar las páginas que más pierden: si han bajado de puesto, poner al día su contenido para esas búsquedas; si es cosa de la temporada, no hace falta nada.",
+  },
   "codigo.secreto": {
     titulo: "Hay una clave secreta escrita en el código",
     explicacion: "Cualquiera con acceso al código (o a su historial) puede usarla para entrar en el servicio al que pertenece.",
@@ -161,6 +171,9 @@ export const F = {
   notaCampoSinDatos: "Google no tiene todavía datos de visitantes reales de esta web (le hacen falta más visitas).",
   notaPsi: (estado) => `PageSpeed Insights no ha respondido (${estado ?? "sin conexión"}). Con PSI_API_KEY hay más cuota.`,
   notaSinChrome: "Privacidad sin comprobar: hace falta Chrome y Node 22 o posterior.",
+  notaBuscador: (e) => `Search Console sin consultar: ${({ credenciales: "Google no acepta las credenciales de GSC_CREDENTIALS", permiso: "la cuenta de servicio no tiene acceso; añádela como usuario de la propiedad en Search Console", "sin-propiedad": "la cuenta de servicio no ve ninguna propiedad de este dominio", red: "no ha respondido" })[e] || `ha respondido con un error (${e})`}.`,
+  notaArreglosSinGh: "Sin comprobar si funcionaron los arreglos ya fusionados: hace falta `gh` con acceso al repo.",
+  notaArreglosPendientes: (n) => `${n === 1 ? "Un arreglo fusionado espera" : `${n} arreglos fusionados esperan`} a estar publicado${n === 1 ? "" : "s"} para comprobar si funciona${n === 1 ? "" : "n"}.`,
   notaGoogleConsentimiento: (servicios) => `Carga ${servicios} antes de aceptar, pero sin poner cookies (modo de consentimiento de Google): correcto.`,
   notaEnlacesLimite: (n) => `Se han comprobado los primeros ${n} enlaces internos; hay más.`,
 
@@ -209,7 +222,32 @@ export const F = {
 
   // Informe
   urgencia: { hoy: "hoy", "esta semana": "esta semana", "cuando se pueda": "cuando se pueda" },
-  areas: { funciona: "Funciona", seguridad: "Seguridad", privacidad: "Privacidad", velocidad: "Velocidad", accesibilidad: "Accesibilidad" },
+  areas: { funciona: "Funciona", seguridad: "Seguridad", privacidad: "Privacidad", velocidad: "Velocidad", accesibilidad: "Accesibilidad", buscador: "Google" },
+
+  // Google (Search Console)
+  buscadorResumen: (b) => `${b.clics} clics desde Google en 28 días${b.antes.clics ? ` (${b.clics >= b.antes.clics ? "+" : "−"}${Math.round((Math.abs(b.clics - b.antes.clics) / b.antes.clics) * 100)} %)` : ""}`,
+  caidaTitulo: (pct, antes, ahora) => `Las visitas desde Google bajan un ${pct} % (de ${antes} a ${ahora} clics en 28 días)`,
+  caidaPagina: (p) => `${p.ruta}: de ${p.antes} a ${p.clics} clics${p.busquedas?.length ? "; " + p.busquedas.map((q) => (q.posicion ? `«${q.busqueda}» baja del puesto ${q.posicionAntes} al ${q.posicion}` : `ya no sale para «${q.busqueda}»`)).join(", ") : ""}.`,
+  fueraTitulo: (ruta) => `${ruta} pierde las visitas de Google`,
+  fueraExplicacion: (p) => `Ha pasado de ${p.antes} a ${p.clics} clics desde Google en 28 días. ` + ({
+    "no-existe": "Ahora da error: la página ya no existe.",
+    robots: "El robots.txt le prohíbe a Google entrar.",
+    noindex: "La página le pide a Google que no la muestre (noindex).",
+    duplicada: `Google la considera una copia de ${p.indice?.googleCanonical} y muestra esa en su lugar.`,
+    fuera: `Google la ha sacado de sus resultados («${p.indice?.coverageState}»).`,
+  })[p.motivo],
+  fueraArreglo: (p) => ({
+    "no-existe": "Si se ha movido, redirigir la dirección antigua a la nueva (redirección 301); si se borró a propósito, nada.",
+    robots: "Quitar esa ruta de las líneas `Disallow` del robots.txt.",
+    noindex: "Quitar la etiqueta `noindex` si no está a propósito.",
+    duplicada: "Revisar la etiqueta `canonical` de la página y si su contenido repite el de otra.",
+    fuera: "Mirarla en Search Console (Inspección de URLs) y pedir que la vuelva a indexar.",
+  })[p.motivo],
+
+  // Arreglos comprobados
+  arreglosComprobados: "Arreglos comprobados",
+  arregloFunciono: (m) => `funcionó; el problema ya no aparece${m?.length ? ` (${m.map((x) => `${x.ruta}: velocidad ${x.antes} → ${x.ahora}`).join("; ")})` : ""}.`,
+  arregloNoFunciono: (t) => `está publicado, pero el problema sigue${t.length ? ` («${t.join("», «")}»)` : ""}. Hay que probar otra forma.`,
   pr: {
     verde: "Puedes fusionarlo.",
     sinNuevos: "Puedes fusionarlo: no añade problemas nuevos.",

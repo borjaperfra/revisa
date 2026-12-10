@@ -65,6 +65,8 @@ node <carpeta-de-esta-skill>/scripts/revisa.mjs --url https://example.com \
 - Lee el código con `git` sobre la referencia que le digas, sin tocar el checkout. No hace falta instalar nada.
 - Para un PR: `--url <preview> --preview --ref <rama-del-pr> --diff origin/main --alcance pr-12 --history <historial> --comparar-con web --no-guardar`. Las claves solo se buscan en las líneas añadidas, y el informe marca como *nuevo* lo que el PR añade respecto a la última revisión de producción. En modo `--preview` no se mide lo que depende del hosting (https, HSTS), se ignora el `noindex` de las previews y la velocidad solo se señala si es grave: una preview no corre en el mismo entorno que producción.
 - `--campo` añade la velocidad que ven los visitantes reales (datos de Chrome). Necesita una clave gratuita de PageSpeed Insights en `PSI_API_KEY`; sin ella el script lo dice y sigue.
+- **Google.** Si hay credenciales de Search Console (`"searchConsole": { "credenciales": "<ruta del JSON de una cuenta de servicio>" }` en la config, o `GSC_CREDENTIALS`), añade el área Google: visitas desde el buscador en 28 días frente a los 28 anteriores y, para las páginas que más pierden, el motivo (Google ya no la muestra y por qué, o las búsquedas en las que ha bajado de puesto). Si la persona usa Search Console y no está configurado, ofrécelo en una frase.
+- `--arreglos` (con `gh`) comprueba los PRs de arreglos ya fusionados: los que llevan la etiqueta `revisa-arreglo` y el marcador `<!-- revisa-arreglo: ids -->`. Si el arreglo está en el código medido y el problema ya no aparece, funcionó; si sigue después de publicarse, no. Lo guarda en el historial.
 - Además de lo de siempre, comprueba: cuántos días le quedan al **certificado** https; **enlaces rotos** (los de la portada y las páginas medidas, y el sitemap); si el **correo** del dominio está protegido contra suplantación (SPF y DMARC en el DNS; DKIM no se puede comprobar desde fuera sin saber el selector), y la **privacidad**: abre la portada en Chrome sin tocar nada y mira si carga servicios de seguimiento o pone sus cookies antes de aceptar el aviso.
 - Tarda 1-2 minutos con Lighthouse (`--lighthouse off` para saltarlo, `psi` para medir con Google en vez de con el Chrome local).
 - Deja `resultado.json` (todos los datos), `informe.md` (el informe con su semáforo) y el JSON de Lighthouse de cada página.
@@ -87,7 +89,8 @@ El script no tiene criterio. Antes de dar el informe:
 4. **Colores de marca.** Si un fallo de contraste viene de un color que se usa en toda la web, dilo: arreglarlo cambia el aspecto de toda la web, y esa decisión es de la persona.
 5. **Privacidad** (`privacidad.antes-de-aceptar`). Comprueba que es verdad antes de afirmarlo: que la cookie o el servicio no sean imprescindibles para que la web funcione (una pasarela de pago, un chat que la persona ha pedido). Explica el riesgo en una frase, sin asesoramiento legal ni descargos.
 6. **Correo** (`correo.suplantacion`). Si el dominio no envía correo, el arreglo es el corto (`v=spf1 -all` y DMARC `p=reject`). Si lo envía (un proveedor de newsletters, Google Workspace), el SPF tiene que incluir a esos proveedores y DMARC conviene subirlo poco a poco (`p=quarantine` antes de `p=reject`): dilo, porque un DMARC estricto mal hecho manda sus propios correos a spam.
-7. **Lo que no aparece en el informe pero sabes por las notas** (algo pendiente de otra pasada, un aviso conocido): menciónalo en una línea.
+7. **Google** (`buscador.caida`). Una caída de visitas no siempre es un fallo: puede ser la temporada, una página que tuvo un pico o la competencia. Mira las páginas que más pierden (`resultado.json` → `buscador.caen`, con sus búsquedas) y di cuál es la explicación más probable. Solo propón cambiar contenido si una página concreta ha bajado de puesto para su búsqueda principal.
+8. **Lo que no aparece en el informe pero sabes por las notas** (algo pendiente de otra pasada, un aviso conocido): menciónalo en una línea.
 
 ## 5. El informe
 
@@ -103,19 +106,20 @@ Parte del `informe.md` del script, corregido con lo de la sección 4. En lenguaj
 | 🟢 Privacidad | … | |
 | 🟢 Velocidad | … | |
 | 🟡 Accesibilidad | … | |
+| 🟢 Google | … | |
 
 ### Lo que hay que arreglar
 **1. Qué pasa.** Qué significa para la web o quien la visita. Urgencia: hoy / esta semana / cuando se pueda. Arreglo, en una frase. Dónde.
 ```
 
-El semáforo: **rojo** solo si hay un daño concreto que puedas explicar (no compila o falla el CI, un secreto expuesto, una zona privada abierta, un fallo de seguridad aprovechable, rendimiento por debajo de 50, accesibilidad por debajo de 75); **amarillo** si conviene arreglarlo pero no corre prisa; **verde** si no hay nada. Si todo está en verde, el informe es el veredicto y la tabla, y nada más: ni «no hay nada que arreglar», ni consejos para el futuro, ni recordatorios.
+La fila Google solo sale con Search Console. El semáforo: **rojo** solo si hay un daño concreto que puedas explicar (no compila o falla el CI, un secreto expuesto, una zona privada abierta, un fallo de seguridad aprovechable, rendimiento por debajo de 50, accesibilidad por debajo de 75); **amarillo** si conviene arreglarlo pero no corre prisa; **verde** si no hay nada. Si todo está en verde, el informe es el veredicto y la tabla, y nada más: ni «no hay nada que arreglar», ni consejos para el futuro, ni recordatorios.
 
 ## 6. Arreglos
 
 Al final, ofrece abrir un PR con los arreglos, en una frase, y espera el sí. Con el sí:
 
 - Una rama `revisa/<tema>` desde la rama principal, en una copia de trabajo propia (`git worktree add`), nunca en el checkout de la persona. Para borrarla, sal antes de la carpeta (en Windows no se puede borrar la carpeta en la que está el shell).
-- Un PR por tema, con la explicación en lenguaje llano arriba del todo.
+- Un PR por tema, con la explicación en lenguaje llano arriba del todo y, al final de la descripción, la etiqueta `revisa-arreglo` y el marcador con los identificadores de lo que arregla (`<!-- revisa-arreglo: id-1, id-2 -->`, los `id` de `resultado.json`): así la siguiente pasada en producción comprueba si funcionó.
 - No fusiones, no hagas push a la rama principal y no toques lo que publica en producción (lo dicen las notas), salvo que la persona lo pida expresamente.
 - Cuando el CI y la preview estén listos, vuelve a pasar el script sobre la preview (`--alcance pr-N`) y di si el problema ha desaparecido.
 - Si el arreglo cambia algo visible (colores, textos, maquetación), haz capturas de producción y de la preview con `scripts/capturas.mjs` y míralas antes de darlo por bueno.
@@ -127,9 +131,13 @@ Al final, ofrece abrir un PR con los arreglos, en una frase, y espera el sí. Co
 - **en cada PR**, sobre la preview: deja el semáforo como comentario del PR, con capturas de producción y de la preview en móvil y ordenador;
 - **cada semana y después de cada publicación**, sobre la web en producción: guarda el historial en la rama `revisa-historial` y, solo si algo ha cambiado (un problema nuevo o uno arreglado), lo cuenta en un issue.
 
-Para instalarlo en un repo, sigue `loop/README.md`. Los workflows descargan una versión publicada de esta skill (`REVISA_VERSION: v1.0.0`), así que actualizar es cambiar ese número. Solo usan el script: no gastan tokens ni necesitan claves de IA. Para que un agente abra PRs con los arreglos de lo que encuentre la pasada semanal, programa una tarea de Claude que lea ese issue y siga la sección 6.
+Para instalarlo en un repo, sigue `loop/README.md`. Los workflows descargan una versión publicada de esta skill (`REVISA_VERSION: v1.1.0`), así que actualizar es cambiar ese número. Solo usan el script: no gastan tokens ni necesitan claves de IA.
+
+**Arreglos automáticos.** `scripts/arreglos.mjs --dominio <dominio>` pone a Claude Code a leer el issue `revisa`, elegir los arreglos seguros y abrir un PR por tema, sin fusionar (instrucciones en `loop/arreglos.md`). Corre en el ordenador de la persona, con su `gh` y su `claude`, en un clon temporal; `--prueba` hace todo menos subir nada. Para programarlo una vez por semana, `loop/README.md`. Cuando la persona pida "que lo arregle solo", ofrécelo, y prueba antes con `--prueba`.
+
+**¿Funcionó?** La pasada de producción (`--arreglos`) dice de cada arreglo publicado si el problema ha desaparecido, y la siguiente tanda de arreglos lo lee para no repetir lo que no funcionó.
 
 ## Comprobar la skill
 
-- `node evals/ejecutar.mjs` levanta siete webs de prueba con problemas puestos a propósito (y otras con trampas que no deben saltar) y comprueba que el script encuentra todo lo que debe y nada más. Ejecútalo después de cada cambio en `scripts/`.
+- `node evals/ejecutar.mjs` levanta ocho webs de prueba con problemas puestos a propósito (y otras con trampas que no deben saltar) y comprueba que el script encuentra todo lo que debe y nada más. Ejecútalo después de cada cambio en `scripts/`.
 - `node evals/criterio.mjs` comprueba tu parte: con informes del script y un poco de contexto, pide a Claude el informe final y lo corrige contra una lista de criterios de esta skill (no poner en rojo lo que no corre prisa, dejar a la persona los colores de marca, no achacar al código lo que falla solo en local, no rellenar cuando todo está en verde, responder en su idioma). Ejecútalo después de cada cambio en este fichero.

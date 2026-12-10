@@ -61,6 +61,16 @@ export const TEXTOS = {
     explicacion: "As soon as the home page opens, without touching the cookie banner, the site already loads tracking services or sets their cookies. EU law (GDPR and the ePrivacy rules) requires waiting until the person accepts, and it is one of the most common reasons small sites get fined.",
     arreglo: "Load those services only after consent (cookie tools usually have an option to block them until then) or use Google's consent mode.",
   },
+  "buscador.fuera": {
+    titulo: "A page is losing its Google visits",
+    explicacion: "",
+    arreglo: "",
+  },
+  "buscador.caida": {
+    titulo: "Fewer visits are coming from Google",
+    explicacion: "Fewer visits are coming from Google Search than in the four weeks before.",
+    arreglo: "Look at the pages losing the most: if they dropped positions, update their content for those searches; if it is seasonal, nothing is needed.",
+  },
   "codigo.secreto": {
     titulo: "A secret key is written in the code",
     explicacion: "Anyone with access to the code (or its history) can use it to get into the service it belongs to.",
@@ -158,6 +168,9 @@ export const F = {
   notaCampoSinDatos: "Google does not have real-visitor data for this site yet (it needs more visits).",
   notaPsi: (estado) => `PageSpeed Insights did not respond (${estado ?? "no connection"}). PSI_API_KEY gives more quota.`,
   notaSinChrome: "Privacy not checked: Chrome and Node 22 or later are needed.",
+  notaBuscador: (e) => `Search Console not checked: ${({ credenciales: "Google does not accept the GSC_CREDENTIALS credentials", permiso: "the service account has no access; add it as a user of the property in Search Console", "sin-propiedad": "the service account sees no property for this domain", red: "it did not answer" })[e] || `it answered with an error (${e})`}.`,
+  notaArreglosSinGh: "Not checked whether the merged fixes worked: `gh` with access to the repo is needed.",
+  notaArreglosPendientes: (n) => `${n === 1 ? "One merged fix is" : `${n} merged fixes are`} waiting to be published before checking whether ${n === 1 ? "it works" : "they work"}.`,
   notaGoogleConsentimiento: (servicios) => `Loads ${servicios} before consent, but without setting cookies (Google consent mode): fine.`,
   notaEnlacesLimite: (n) => `The first ${n} internal links were checked; there are more.`,
 
@@ -201,7 +214,32 @@ export const F = {
   accesibilidadBaja: (ruta, a11y) => `${ruta} has many accessibility problems (${a11y}/100)`,
 
   urgencia: { hoy: "today", "esta semana": "this week", "cuando se pueda": "when convenient" },
-  areas: { funciona: "Works", seguridad: "Security", privacidad: "Privacy", velocidad: "Speed", accesibilidad: "Accessibility" },
+  areas: { funciona: "Works", seguridad: "Security", privacidad: "Privacy", velocidad: "Speed", accesibilidad: "Accessibility", buscador: "Google" },
+
+  // Google (Search Console)
+  buscadorResumen: (b) => `${b.clics} clicks from Google in 28 days${b.antes.clics ? ` (${b.clics >= b.antes.clics ? "+" : "−"}${Math.round((Math.abs(b.clics - b.antes.clics) / b.antes.clics) * 100)}%)` : ""}`,
+  caidaTitulo: (pct, antes, ahora) => `Visits from Google are down ${pct}% (from ${antes} to ${ahora} clicks in 28 days)`,
+  caidaPagina: (p) => `${p.ruta}: from ${p.antes} to ${p.clics} clicks${p.busquedas?.length ? "; " + p.busquedas.map((q) => (q.posicion ? `"${q.busqueda}" dropped from position ${q.posicionAntes} to ${q.posicion}` : `no longer shows up for "${q.busqueda}"`)).join(", ") : ""}.`,
+  fueraTitulo: (ruta) => `${ruta} is losing its Google visits`,
+  fueraExplicacion: (p) => `It went from ${p.antes} to ${p.clics} clicks from Google in 28 days. ` + ({
+    "no-existe": "It now returns an error: the page no longer exists.",
+    robots: "robots.txt forbids Google from crawling it.",
+    noindex: "The page asks Google not to show it (noindex).",
+    duplicada: `Google treats it as a copy of ${p.indice?.googleCanonical} and shows that one instead.`,
+    fuera: `Google has dropped it from its results ("${p.indice?.coverageState}").`,
+  })[p.motivo],
+  fueraArreglo: (p) => ({
+    "no-existe": "If it moved, redirect the old address to the new one (301 redirect); if it was deleted on purpose, nothing.",
+    robots: "Remove that path from the `Disallow` lines of robots.txt.",
+    noindex: "Remove the `noindex` tag if it is not on purpose.",
+    duplicada: "Check the page's `canonical` tag and whether its content repeats another page.",
+    fuera: "Look it up in Search Console (URL Inspection) and request indexing again.",
+  })[p.motivo],
+
+  // Checked fixes
+  arreglosComprobados: "Checked fixes",
+  arregloFunciono: (m) => `worked; the problem is gone${m?.length ? ` (${m.map((x) => `${x.ruta}: speed ${x.antes} → ${x.ahora}`).join("; ")})` : ""}.`,
+  arregloNoFunciono: (t) => `is published, but the problem is still there${t.length ? ` ("${t.join('", "')}")` : ""}. Another approach is needed.`,
   pr: {
     verde: "You can merge it.",
     sinNuevos: "You can merge it: it adds no new problems.",

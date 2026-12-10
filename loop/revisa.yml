@@ -1,6 +1,7 @@
 # /revisa on the production web: every week and after every release.
 # It saves the history in the "revisa-historial" branch and, only if something
-# changed (a new problem, a fixed one, or a different traffic light), says so in an issue.
+# changed (a new problem, a fixed one, a different traffic light, or a fix PR that
+# turned out to work or not), says so in an issue.
 #
 # Adapt the marked values (⚙) to your repo. See loop/README.md.
 
@@ -20,6 +21,7 @@ permissions:
   contents: write
   issues: write
   actions: read
+  pull-requests: read
 
 concurrency:
   group: revisa-produccion
@@ -32,7 +34,7 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
-      REVISA_VERSION: v1.0.0 # the published version of revisa this uses
+      REVISA_VERSION: v1.1.0 # the published version of revisa this uses
       URL: https://example.com # ⚙ the production web
       IDIOMA: es # ⚙ language of the issue: es | en
       # ⚙ If the release workflow does not always publish to production (e.g. it deploys
@@ -53,6 +55,8 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.gate.outputs.seguir == '1'
         with:
+          # after a release, exactly what was published
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
@@ -80,10 +84,13 @@ jobs:
         if: steps.gate.outputs.seguir == '1'
         env:
           PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
+          # optional: a service account JSON with access to the site's Search Console
+          GSC_CREDENTIALS: ${{ secrets.GSC_CREDENTIALS }}
         run: |
           node /tmp/revisa-skill/scripts/revisa.mjs --url "$URL" --repo . --ref HEAD \
             --alcance web --history /tmp/historial/historial.jsonl \
-            --campo --idioma "$IDIOMA" --ci --out /tmp/revisa
+            --campo --arreglos ${{ github.event_name == 'workflow_run' && '--publicado' || '' }} \
+            --idioma "$IDIOMA" --ci --out /tmp/revisa
 
       - name: Save the history
         if: steps.gate.outputs.seguir == '1'
@@ -101,7 +108,10 @@ jobs:
           script: |
             const fs = require('fs');
             const r = JSON.parse(fs.readFileSync('/tmp/revisa/resultado.json', 'utf8'));
-            const informe = fs.readFileSync('/tmp/revisa/informe.md', 'utf8');
+            // The ids go hidden at the end: the fix agent puts them in its PRs, and the
+            // next pass uses them to check whether each fix worked.
+            const ids = JSON.stringify(r.hallazgos.map((h) => ({ id: h.id, nivel: h.nivel, titulo: h.titulo }))).replace(/--/g, '- -');
+            const informe = fs.readFileSync('/tmp/revisa/informe.md', 'utf8') + `\n<!-- revisa-hallazgos: ${ids} -->\n`;
             if (!r.cambios.primera && !r.cambios.hayCambios) { core.info('Sin cambios: no se avisa.'); return; }
             const { owner, repo } = context.repo;
             const en = process.env.IDIOMA === 'en';
