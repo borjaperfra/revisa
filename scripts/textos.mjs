@@ -59,6 +59,7 @@ export const TEXTOS = {
   },
   deps: {
     explicacion: "Es una pieza de otros sobre la que está hecha la web. Que tenga fallos publicados no significa que se puedan aprovechar aquí, pero conviene ponerla al día.",
+    plural: "Son piezas de otros sobre las que está hecha la web. Que tengan fallos publicados no significa que se puedan aprovechar aquí, pero conviene ponerlas al día.",
   },
   "deps.desarrollo": {
     titulo: "Hay herramientas de desarrollo con fallos publicados",

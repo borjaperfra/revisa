@@ -235,23 +235,29 @@ function comprobarDependencias() {
     const todo = auditNpm(tmp, false);
     datos.audit = { web: web?.conteo, todo: todo?.conteo };
     if (web) {
-      for (const d of web.directas) {
-        if (!["critical", "high", "moderate"].includes(d.severidad)) continue;
-        const salto = d.arreglo && d.arreglo.mayor;
+      const textoArreglo = (d) => d.arreglo
+        ? `${d.arreglo.nombre} a ${d.arreglo.version}${d.arreglo.mayor ? " (un salto de versión grande, unas horas de trabajo con pruebas)" : " (cambio pequeño)"}`
+        : `${d.nombre}: sin versión arreglada todavía, vigilar`;
+      const graves = web.directas.filter((d) => ["critical", "high", "moderate"].includes(d.severidad));
+      // Critical ones on their own; the rest in one notice, so the report does not fill up with libraries
+      for (const d of graves.filter((d) => d.severidad === "critical")) {
         add({
-          id: `deps.${d.nombre}`,
-          area: "seguridad",
-          nivel: "amarillo",
-          revisar: ["critical", "high"].includes(d.severidad),
-          titulo: `${d.nombre} ${d.version || ""} y las piezas que arrastra tienen ${d.avisos} ${d.avisos === 1 ? "fallo publicado" : "fallos publicados"} (el peor, ${traducirSeveridad(d.severidad)})`,
+          id: `deps.${d.nombre}`, area: "seguridad", nivel: "amarillo", revisar: true,
+          titulo: `${d.nombre} ${d.version || ""} y las piezas que arrastra tienen ${d.avisos} ${d.avisos === 1 ? "fallo publicado" : "fallos publicados"}, alguno crítico`,
           explicacion: TEXTOS["deps"].explicacion,
-          arreglo: d.arreglo
-            ? `Actualizar ${d.arreglo.nombre} a ${d.arreglo.version}${salto ? ": un salto de versión grande, unas horas de trabajo con pruebas" : ": cambio pequeño"}.`
-            : "No hay versión arreglada todavía: vigilar.",
-          donde: "package.json",
-          urgencia: d.severidad === "critical" ? "esta semana" : "cuando se pueda",
+          arreglo: `Actualizar ${textoArreglo(d)}.`, donde: "package.json", urgencia: "esta semana",
         });
       }
+      const resto = graves.filter((d) => d.severidad !== "critical");
+      if (resto.length) {
+        add({
+          id: "deps.actualizar", area: "seguridad", nivel: "amarillo", revisar: resto.some((d) => d.severidad === "high"),
+          titulo: resto.length === 1 ? `${resto[0].nombre} tiene fallos publicados` : `${resto.length} librerías de la web tienen fallos publicados`,
+          explicacion: (resto.length === 1 ? TEXTOS["deps"].explicacion : TEXTOS["deps"].plural) + " " + resto.map((d) => `${d.nombre} ${d.version || ""}: ${d.avisos} (el peor, ${traducirSeveridad(d.severidad)})`).join("; ") + ".",
+          arreglo: "Actualizar " + resto.map(textoArreglo).join("; ") + ".", donde: "package.json",
+        });
+      }
+      datos.librerias = graves.map((d) => ({ nombre: d.nombre, version: d.version, severidad: d.severidad, avisos: d.avisos }));
       const soloDev = todo ? restar(todo.conteo, web.conteo) : null;
       if (soloDev && (soloDev.critical || soloDev.high)) {
         add({ id: "deps.desarrollo", area: "seguridad", nivel: "amarillo", ...TEXTOS["deps.desarrollo"], explicacion: `${soloDev.critical + soloDev.high} avisos graves en herramientas de desarrollo. ` + TEXTOS["deps.desarrollo"].explicacion, donde: "package.json (devDependencies)", urgencia: "cuando se pueda" });
@@ -584,7 +590,7 @@ function informe(r) {
     if (!lh.length) return "sin medir";
     const k = area === "velocidad" ? "perf" : "a11y";
     const vals = lh.map((s) => s[k]).filter((x) => x !== null);
-    const rango = vals.length ? `${Math.min(...vals)}-${Math.max(...vals)} en ${vals.length} ${vals.length === 1 ? "página" : "páginas"}` : "sin medir";
+    const rango = vals.length ? `${Math.min(...vals) === Math.max(...vals) ? vals[0] : `${Math.min(...vals)}-${Math.max(...vals)}`} en ${vals.length} ${vals.length === 1 ? "página" : "páginas"}` : "sin medir";
     if (area === "velocidad" && r.campo) return `${rango}; visitantes reales: ${r.campo.veredicto === "FAST" ? "rápida" : r.campo.veredicto === "AVERAGE" ? "normal" : "lenta"}`;
     return rango + (hs.length && area === "accesibilidad" ? `; ${hs.length} ${hs.length === 1 ? "fallo" : "fallos"}` : "");
   };
