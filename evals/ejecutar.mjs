@@ -4,11 +4,13 @@
 //
 //   node evals/ejecutar.mjs            all of them
 //   node evals/ejecutar.mjs sucio      just one
-//   node evals/ejecutar.mjs --sin-lighthouse   skip the ones that need Chrome
+//   node evals/ejecutar.mjs --sin-navegador    skip everything that needs Chrome
 //
 // Each web: sitio/ (what gets served), servidor.json (headers, forced statuses,
 // cookies, spa), repo/ (the code: it is committed into a temp git repo),
-// config.json (the .revisa.json) and esperado.json.
+// config.json (the .revisa.json), simular.json (optional: fake DNS answers and
+// certificate days, for what a local server cannot offer) and esperado.json
+// ("lighthouse" / "navegador": true if it needs Chrome).
 // Names starting with "dot-" become "." and __SK_LIVE__ becomes sk_live_
 // (so this repo does not hold a .git folder or something that looks like a real key).
 
@@ -22,17 +24,17 @@ import { execFileSync, spawn } from "node:child_process";
 const aqui = dirname(fileURLToPath(import.meta.url));
 const sitios = join(aqui, "sitios");
 const revisa = join(aqui, "..", "scripts", "revisa.mjs");
-const sinLH = process.argv.includes("--sin-lighthouse");
+const sinLH = process.argv.includes("--sin-navegador") || process.argv.includes("--sin-lighthouse");
 const filtro = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 
-const tipos = { ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css" };
+const tipos = { ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css", ".gif": "image/gif" };
 let fallos = 0;
 
 for (const nombre of readdirSync(sitios)) {
   if (filtro.length && !filtro.includes(nombre)) continue;
   const dir = join(sitios, nombre);
   const esperado = JSON.parse(readFileSync(join(dir, "esperado.json"), "utf8"));
-  if (esperado.lighthouse && sinLH) { console.log(`- ${nombre}: saltada (--sin-lighthouse)`); continue; }
+  if ((esperado.lighthouse || esperado.navegador) && sinLH) { console.log(`- ${nombre}: saltada (--sin-navegador)`); continue; }
 
   const srv = JSON.parse(readFileSync(join(dir, "servidor.json"), "utf8"));
   const server = await servir(join(dir, "sitio"), srv);
@@ -40,6 +42,8 @@ for (const nombre of readdirSync(sitios)) {
 
   const argv = [revisa, "--url", url, "--config", join(dir, "config.json"), "--ci", "--lighthouse", esperado.lighthouse ? "local" : "off", "--out", mkdtempSync(join(tmpdir(), "revisa-eval-out-"))];
   if (existsSync(join(dir, "repo"))) argv.push("--repo", repoTemporal(join(dir, "repo")));
+  if (existsSync(join(dir, "simular.json"))) argv.push("--simular", join(dir, "simular.json"));
+  if (sinLH) argv.push("--sin-navegador");
   // Async: the test server lives in this same process and must be able to answer
   const r = await new Promise((ok) => {
     const p = spawn(process.execPath, argv);

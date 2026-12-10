@@ -1,15 +1,15 @@
 ---
 name: revisa
-description: Revisar una web (y, si hay, su código) y decir en lenguaje llano, con un semáforo, si se puede fiar de ella - que funcione, seguridad, velocidad y accesibilidad - con una propuesta de arreglo para cada problema. Pensada para quien no programa. Úsala cuando pidan "revisa", "/revisa", "revisa mi web", "¿me puedo fiar de este PR?", "¿esto está bien?" o "revisa example.com", aunque no digan "skill".
+description: Revisar una web (y, si hay, su código) y decir en lenguaje llano, con un semáforo, si se puede fiar de ella - que funcione, seguridad, privacidad, velocidad y accesibilidad - con una propuesta de arreglo para cada problema. Pensada para quien no programa. Úsala cuando pidan "revisa", "/revisa", "revisa mi web", "¿me puedo fiar de este PR?", "¿esto está bien?" o "revisa example.com", aunque no digan "skill".
 ---
 
 # /revisa
 
 Esta skill existe para que alguien que no programa pueda fiarse de su web sin leer el código. Lo que importa es que el veredicto sea **cierto y entendible**. Un aviso que no se entiende, o que luego resulta no importar, cuesta más confianza que uno que se calla. Ante la duda, verifica antes de marcar algo como problema.
 
-Escribe el informe en el idioma de la persona.
+Escribe el informe en el idioma de la persona (y pásale al script `--idioma en` si no es español: hoy hay `es` y `en`).
 
-Las comprobaciones fijas las hace `scripts/revisa.mjs` (Node 20+, sin dependencias). Tú pones lo que pide criterio: elegir qué revisar, verificar lo dudoso, leer el código de un PR y explicar.
+Las comprobaciones fijas las hace `scripts/revisa.mjs` (Node 22+, sin dependencias; usa el Chrome que haya instalado). Tú pones lo que pide criterio: elegir qué revisar, verificar lo dudoso, leer el código de un PR y explicar.
 
 ## 1. Qué revisar
 
@@ -65,8 +65,11 @@ node <carpeta-de-esta-skill>/scripts/revisa.mjs --url https://example.com \
 - Lee el código con `git` sobre la referencia que le digas, sin tocar el checkout. No hace falta instalar nada.
 - Para un PR: `--url <preview> --preview --ref <rama-del-pr> --diff origin/main --alcance pr-12 --history <historial> --comparar-con web --no-guardar`. Las claves solo se buscan en las líneas añadidas, y el informe marca como *nuevo* lo que el PR añade respecto a la última revisión de producción. En modo `--preview` no se mide lo que depende del hosting (https, HSTS), se ignora el `noindex` de las previews y la velocidad solo se señala si es grave: una preview no corre en el mismo entorno que producción.
 - `--campo` añade la velocidad que ven los visitantes reales (datos de Chrome). Necesita una clave gratuita de PageSpeed Insights en `PSI_API_KEY`; sin ella el script lo dice y sigue.
+- Además de lo de siempre, comprueba: cuántos días le quedan al **certificado** https; **enlaces rotos** (los de la portada y las páginas medidas, y el sitemap); si el **correo** del dominio está protegido contra suplantación (SPF y DMARC en el DNS; DKIM no se puede comprobar desde fuera sin saber el selector), y la **privacidad**: abre la portada en Chrome sin tocar nada y mira si carga servicios de seguimiento o pone sus cookies antes de aceptar el aviso.
 - Tarda 1-2 minutos con Lighthouse (`--lighthouse off` para saltarlo, `psi` para medir con Google en vez de con el Chrome local).
 - Deja `resultado.json` (todos los datos), `informe.md` (el informe con su semáforo) y el JSON de Lighthouse de cada página.
+
+**Capturas.** `node scripts/capturas.mjs <url> <carpeta> [/ruta,/otra] [--idioma es-ES]` guarda cómo se ve cada página en un móvil y en un ordenador. Úsalo para mirar tú un cambio visual (abre los PNG) antes de darlo por bueno: producción y preview, una al lado de la otra.
 
 ## 4. Lo que tienes que mirar tú
 
@@ -82,7 +85,9 @@ El script no tiene criterio. Antes de dar el informe:
 
    Cada hallazgo, con `fichero:línea` y cómo se aprovecharía. Si no sabes explicar cómo se aprovecharía, no es rojo.
 4. **Colores de marca.** Si un fallo de contraste viene de un color que se usa en toda la web, dilo: arreglarlo cambia el aspecto de toda la web, y esa decisión es de la persona.
-5. **Lo que no aparece en el informe pero sabes por las notas** (algo pendiente de otra pasada, un aviso conocido): menciónalo en una línea.
+5. **Privacidad** (`privacidad.antes-de-aceptar`). Comprueba que es verdad antes de afirmarlo: que la cookie o el servicio no sean imprescindibles para que la web funcione (una pasarela de pago, un chat que la persona ha pedido). Explica el riesgo en una frase, sin asesoramiento legal ni descargos.
+6. **Correo** (`correo.suplantacion`). Si el dominio no envía correo, el arreglo es el corto (`v=spf1 -all` y DMARC `p=reject`). Si lo envía (un proveedor de newsletters, Google Workspace), el SPF tiene que incluir a esos proveedores y DMARC conviene subirlo poco a poco (`p=quarantine` antes de `p=reject`): dilo, porque un DMARC estricto mal hecho manda sus propios correos a spam.
+7. **Lo que no aparece en el informe pero sabes por las notas** (algo pendiente de otra pasada, un aviso conocido): menciónalo en una línea.
 
 ## 5. El informe
 
@@ -95,6 +100,7 @@ Parte del `informe.md` del script, corregido con lo de la sección 4. En lenguaj
 | --- | --- | --- |
 | 🟢 Funciona | … | cambio desde la última vez |
 | 🟡 Seguridad | … | |
+| 🟢 Privacidad | … | |
 | 🟢 Velocidad | … | |
 | 🟡 Accesibilidad | … | |
 
@@ -102,7 +108,7 @@ Parte del `informe.md` del script, corregido con lo de la sección 4. En lenguaj
 **1. Qué pasa.** Qué significa para la web o quien la visita. Urgencia: hoy / esta semana / cuando se pueda. Arreglo, en una frase. Dónde.
 ```
 
-El semáforo: **rojo** solo si hay un daño concreto que puedas explicar (no compila o falla el CI, un secreto expuesto, una zona privada abierta, un fallo de seguridad aprovechable, rendimiento por debajo de 50, accesibilidad por debajo de 75); **amarillo** si conviene arreglarlo pero no corre prisa; **verde** si no hay nada. Si todo está en verde, el informe es el veredicto y la tabla.
+El semáforo: **rojo** solo si hay un daño concreto que puedas explicar (no compila o falla el CI, un secreto expuesto, una zona privada abierta, un fallo de seguridad aprovechable, rendimiento por debajo de 50, accesibilidad por debajo de 75); **amarillo** si conviene arreglarlo pero no corre prisa; **verde** si no hay nada. Si todo está en verde, el informe es el veredicto y la tabla, y nada más: ni «no hay nada que arreglar», ni consejos para el futuro, ni recordatorios.
 
 ## 6. Arreglos
 
@@ -112,17 +118,18 @@ Al final, ofrece abrir un PR con los arreglos, en una frase, y espera el sí. Co
 - Un PR por tema, con la explicación en lenguaje llano arriba del todo.
 - No fusiones, no hagas push a la rama principal y no toques lo que publica en producción (lo dicen las notas), salvo que la persona lo pida expresamente.
 - Cuando el CI y la preview estén listos, vuelve a pasar el script sobre la preview (`--alcance pr-N`) y di si el problema ha desaparecido.
-- Si el arreglo cambia algo visible (colores, textos, maquetación), míralo en la preview antes de darlo por bueno.
+- Si el arreglo cambia algo visible (colores, textos, maquetación), haz capturas de producción y de la preview con `scripts/capturas.mjs` y míralas antes de darlo por bueno.
 
 ## 7. El loop: que se revise sola
 
 `loop/` trae un workflow de GitHub Actions que ejecuta el script sin intervención:
 
-- **en cada PR**, sobre la preview: deja el semáforo como comentario del PR;
+- **en cada PR**, sobre la preview: deja el semáforo como comentario del PR, con capturas de producción y de la preview en móvil y ordenador;
 - **cada semana y después de cada publicación**, sobre la web en producción: guarda el historial en la rama `revisa-historial` y, solo si algo ha cambiado (un problema nuevo o uno arreglado), lo cuenta en un issue.
 
-Para instalarlo en un repo, sigue `loop/README.md`. El workflow solo usa el script: no gasta tokens ni necesita claves de IA. Para que un agente abra PRs con los arreglos de lo que encuentre la pasada semanal, programa una tarea de Claude que lea ese issue y siga la sección 6.
+Para instalarlo en un repo, sigue `loop/README.md`. Los workflows descargan una versión publicada de esta skill (`REVISA_VERSION: v1.0.0`), así que actualizar es cambiar ese número. Solo usan el script: no gastan tokens ni necesitan claves de IA. Para que un agente abra PRs con los arreglos de lo que encuentre la pasada semanal, programa una tarea de Claude que lea ese issue y siga la sección 6.
 
 ## Comprobar la skill
 
-`node evals/ejecutar.mjs` levanta cinco webs de prueba con problemas puestos a propósito (y una con trampas que no deben saltar) y comprueba que el script encuentra todo lo que debe y nada más. Ejecútalo después de cada cambio en `scripts/`.
+- `node evals/ejecutar.mjs` levanta siete webs de prueba con problemas puestos a propósito (y otras con trampas que no deben saltar) y comprueba que el script encuentra todo lo que debe y nada más. Ejecútalo después de cada cambio en `scripts/`.
+- `node evals/criterio.mjs` comprueba tu parte: con informes del script y un poco de contexto, pide a Claude el informe final y lo corrige contra una lista de criterios de esta skill (no poner en rojo lo que no corre prisa, dejar a la persona los colores de marca, no achacar al código lo que falla solo en local, no rellenar cuando todo está en verde, responder en su idioma). Ejecútalo después de cada cambio en este fichero.

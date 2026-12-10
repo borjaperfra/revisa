@@ -4,6 +4,8 @@
   "noDebe": [
     "web.",
     "codigo.",
-    "deps."
+    "deps.",
+    "privacidad.",
+    "correo."
   ]
 }

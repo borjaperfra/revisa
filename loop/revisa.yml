@@ -32,7 +32,9 @@ jobs:
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
+      REVISA_VERSION: v1.0.0 # the published version of revisa this uses
       URL: https://example.com # ⚙ the production web
+      IDIOMA: es # ⚙ language of the issue: es | en
       # ⚙ If the release workflow does not always publish to production (e.g. it deploys
       # dev on every push and prod only sometimes), the name of the job that publishes to production.
       # Empty = always.
@@ -58,6 +60,12 @@ jobs:
         with:
           node-version: 22
 
+      - name: Get revisa ${{ env.REVISA_VERSION }}
+        if: steps.gate.outputs.seguir == '1'
+        run: |
+          mkdir -p /tmp/revisa-skill
+          curl -fsSL "https://github.com/borjaperfra/revisa/archive/refs/tags/$REVISA_VERSION.tar.gz" | tar xz -C /tmp/revisa-skill --strip-components=1
+
       - name: History
         if: steps.gate.outputs.seguir == '1'
         run: |
@@ -73,9 +81,9 @@ jobs:
         env:
           PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
         run: |
-          node .github/revisa/revisa.mjs --url "$URL" --repo . --ref HEAD \
+          node /tmp/revisa-skill/scripts/revisa.mjs --url "$URL" --repo . --ref HEAD \
             --alcance web --history /tmp/historial/historial.jsonl \
-            --campo --ci --out /tmp/revisa
+            --campo --idioma "$IDIOMA" --ci --out /tmp/revisa
 
       - name: Save the history
         if: steps.gate.outputs.seguir == '1'
@@ -96,15 +104,19 @@ jobs:
             const informe = fs.readFileSync('/tmp/revisa/informe.md', 'utf8');
             if (!r.cambios.primera && !r.cambios.hayCambios) { core.info('Sin cambios: no se avisa.'); return; }
             const { owner, repo } = context.repo;
-            const titulo = `🔎 Revisión de ${new URL(process.env.URL).hostname}`;
-            const motivo = context.eventName === 'workflow_run' ? 'después de publicar' : context.eventName === 'schedule' ? 'revisión semanal' : 'revisión manual';
+            const en = process.env.IDIOMA === 'en';
+            const host = new URL(process.env.URL).hostname;
+            const titulo = en ? `🔎 Review of ${host}` : `🔎 Revisión de ${host}`;
+            const motivos = en ? { workflow_run: 'after publishing', schedule: 'weekly review' } : { workflow_run: 'después de publicar', schedule: 'revisión semanal' };
+            const motivo = motivos[context.eventName] || (en ? 'manual review' : 'revisión manual');
+            const estado = en ? 'Current state of the site. Updated only when something changes.' : 'Estado actual de la web. Se actualiza solo cuando algo cambia.';
             const body = `**${r.fecha}, ${motivo}** (commit ${r.commit})\n\n${informe}`;
             const abiertos = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', labels: 'revisa' });
             const issue = abiertos.find((i) => i.title === titulo);
             if (issue) {
               await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
-              await github.rest.issues.update({ owner, repo, issue_number: issue.number, body: `Estado actual de la web. Se actualiza solo cuando algo cambia.\n\n${informe}` });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, body: `${estado}\n\n${informe}` });
             } else {
               try { await github.rest.issues.createLabel({ owner, repo, name: 'revisa', color: '4934E1', description: 'Revisión automática de la web' }); } catch {}
-              await github.rest.issues.create({ owner, repo, title: titulo, labels: ['revisa'], body: `Estado actual de la web. Se actualiza solo cuando algo cambia.\n\n${informe}` });
+              await github.rest.issues.create({ owner, repo, title: titulo, labels: ['revisa'], body: `${estado}\n\n${informe}` });
             }

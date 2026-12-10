@@ -8,7 +8,8 @@
     "web.cookie.session",
     "codigo.secreto:src/pago.js",
     "codigo.fichero-sensible:.env",
-    "codigo.variable-publica:PUBLIC_STRIPE_SECRET_KEY"
+    "codigo.variable-publica:PUBLIC_STRIPE_SECRET_KEY",
+    "web.enlaces-rotos"
   ],
   "noDebe": []
 }

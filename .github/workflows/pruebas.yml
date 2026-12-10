@@ -1,0 +1,22 @@
+# The test webs on every change (evals/ejecutar.mjs). Claude's judgement tests
+# (evals/criterio.mjs) need the claude CLI and are run by hand.
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node evals/ejecutar.mjs
