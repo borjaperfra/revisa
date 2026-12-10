@@ -518,16 +518,11 @@ function construirResultado() {
   // previews (noindex is right there; ignorar.preview for each web's own ones).
   const fuera = [...(config.ignorar?.hallazgos || []), ...(args.preview ? ["lh.is-crawlable", ...(config.ignorar?.preview || [])] : [])];
   for (let i = hallazgos.length - 1; i >= 0; i--) if (fuera.some((p) => hallazgos[i].id.startsWith(p))) hallazgos.splice(i, 1);
-  // In a preview, speed varies (another environment, ±10 points between runs): a
-  // "somewhat slow" only counts if the page drops 15 points or more against production.
-  if (args.preview && anterior?.lighthouse) {
-    for (let i = hallazgos.length - 1; i >= 0; i--) {
-      const h = hallazgos[i];
-      if (!h.id.startsWith("lh.lenta:") || h.nivel !== "amarillo") continue;
-      const ruta = h.id.slice("lh.lenta:".length);
-      const antes = anterior.lighthouse[ruta]?.perf, ahora = datos.lighthouse?.[ruta]?.perf;
-      if (antes != null && ahora != null && antes - ahora < 15) hallazgos.splice(i, 1);
-    }
+  // A preview runs in another environment (no production cache, other servers): its
+  // speed is not comparable to production's. In a PR, speed is only reported if it is
+  // serious (red); the fine measurement is done by the production pass after publishing.
+  if (args.preview) {
+    for (let i = hallazgos.length - 1; i >= 0; i--) if (hallazgos[i].id.startsWith("lh.lenta:") && hallazgos[i].nivel === "amarillo") hallazgos.splice(i, 1);
   }
   const areas = { funciona: "verde", seguridad: "verde", velocidad: "verde", accesibilidad: "verde" };
   const peor = (a, b) => (["verde", "amarillo", "rojo"].indexOf(b) > ["verde", "amarillo", "rojo"].indexOf(a) ? b : a);
